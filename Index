@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EasyExamPrep — AI Study Assistant</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- PDF.js for rendering PDFs -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- Marked.js for parsing markdown in chat responses -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- html2pdf.js for downloading answers as PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/HdeKFVgA5v3S/cIrLF7QnIg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <!-- Google Icons -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+    <style>
+        /* Custom scrollbar matching the premium black & beige theme */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #FAF8F5; }
+        ::-webkit-scrollbar-thumb { background: #E6DFD5; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #D1C7B7; }
+
+        .markdown-body { font-size: 0.95rem; line-height: 1.6; color: #1C1A17; }
+        .markdown-body p { margin-bottom: 0.6em; }
+        .markdown-body pre { background-color: #1C1A17; color: #F5EFEB; padding: 0.75rem; border-radius: 0.5rem; overflow-x: auto; margin-bottom: 0.6em; border: 1px solid #E6DFD5; }
+        .markdown-body code { font-family: monospace; background-color: #E6DFD5; color: #1C1A17; padding: 0.15em 0.35em; border-radius: 0.25rem; font-size: 0.9em; }
+        .markdown-body pre code { background-color: transparent; color: inherit; padding: 0; font-size: inherit; }
+        .markdown-body ul { list-style-type: disc; margin-left: 1.5em; margin-bottom: 0.6em; }
+        .markdown-body ol { list-style-type: decimal; margin-left: 1.5em; margin-bottom: 0.6em; }
+        .markdown-body strong { color: #000000; font-weight: 700; }
+
+        .loader { border: 3px solid #E6DFD5; border-top: 3px solid #1C1A17; border-radius: 50%; width: 24px; height: 24px; animation: spin 0.8s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        #pdf-render { max-width: 100%; height: auto; box-shadow: 0 10px 15px -3px rgba(28, 26, 23, 0.1), 0 4px 6px -2px rgba(28, 26, 23, 0.05); margin: 0 auto; display: block; border: 1px solid #E6DFD5; background-color: #ffffff; }
+    </style>
+</head>
+<body class="bg-[#F5EFEB] h-screen flex overflow-hidden font-sans text-[#1C1A17]">
+
+    <!-- Left Sidebar -->
+    <aside id="left-sidebar" class="w-1/5 min-w-[260px] bg-[#FAF8F5] border-r border-[#E6DFD5] flex flex-col shadow-[4px_0_12px_-6px_rgba(28,26,23,0.05)] z-10 transition-all duration-200">
+        <div class="h-14 px-5 border-b border-[#E6DFD5] flex items-center gap-2.5 flex-shrink-0">
+            <span class="material-symbols-outlined text-[#1C1A17]">menu_book</span>
+            <h1 class="font-serif font-black text-xl tracking-wide text-[#1C1A17]">EasyExamPrep</h1>
+        </div>
+
+        <div class="p-5 flex-1 flex flex-col gap-5 overflow-y-auto">
+            <div id="drop-zone" class="border-2 border-dashed border-[#E6DFD5] rounded-xl p-6 text-center hover:border-[#1C1A17] hover:bg-[#F5EFEB] transition-all duration-300 cursor-pointer group flex flex-col items-center justify-center bg-[#FAF8F5]">
+                <span class="material-symbols-outlined text-4xl text-[#7A7571] group-hover:text-[#1C1A17] mb-2.5 transition-colors">upload_file</span>
+                <p class="text-sm font-semibold text-[#1C1A17]">Click or drag PDF here</p>
+                <p class="text-xs text-[#7A7571] mt-1">Max size: 50MB</p>
+                <input type="file" id="file-upload" accept="application/pdf" class="hidden">
+            </div>
+
+            <div id="doc-info" class="hidden flex-col gap-3">
+                <h2 class="text-xs font-bold text-[#7A7571] uppercase tracking-wider">Current Document</h2>
+                <div class="bg-[#F5EFEB] rounded-lg p-3.5 border border-[#E6DFD5] flex flex-col gap-2">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-start gap-3 overflow-hidden">
+                            <span class="material-symbols-outlined text-[#1C1A17] text-xl mt-0.5">description</span>
+                            <div class="overflow-hidden">
+                                <p id="doc-name" class="text-sm font-semibold text-[#1C1A17] truncate">document.pdf</p>
+                                <p id="doc-pages" class="text-xs text-[#7A7571] mt-0.5">0 pages</p>
+                            </div>
+                        </div>
+                        <button id="delete-doc" class="text-[#7A7571] hover:text-red-600 p-1 rounded transition-colors flex-shrink-0" title="Remove Document">
+                            <span class="material-symbols-outlined text-lg">delete</span>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="mt-2 bg-[#F5EFEB]/50 p-3 rounded-lg border border-[#E6DFD5]">
+                    <div class="flex justify-between items-center mb-1.5">
+                        <span class="text-xs text-[#7A7571] font-medium">Text Extraction</span>
+                        <span id="extraction-status-text" class="text-xs font-bold text-[#1C1A17]">Processing...</span>
+                    </div>
+                    <div class="w-full bg-[#E6DFD5] rounded-full h-1.5">
+                        <div id="extraction-progress" class="bg-[#1C1A17] h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-4 border-t border-[#E6DFD5] bg-[#FAF8F5] flex-shrink-0">
+            <label for="api-key" class="block text-xs font-bold text-[#7A7571] uppercase tracking-wider mb-1.5">Gemini API Key (Optional)</label>
+            <div class="relative">
+                <input type="password" id="api-key" placeholder="Paste key here..." class="w-full text-sm p-2.5 pr-8 border border-[#E6DFD5] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#1C1A17] focus:border-[#1C1A17] bg-[#FAF8F5] text-[#1C1A17] placeholder-[#7A7571]/60">
+                <span class="material-symbols-outlined absolute right-2.5 top-2.5 text-[#7A7571] text-lg cursor-help">info</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Center Panel -->
+    <main class="flex-1 bg-[#F5EFEB] flex flex-col relative overflow-hidden">
+        <div class="h-14 bg-[#FAF8F5] border-b border-[#E6DFD5] flex items-center justify-between px-6 shadow-sm z-10 flex-shrink-0">
+            <!-- Left group: Navigation -->
+            <div class="flex items-center gap-1">
+                <button id="prev-page" class="p-1.5 rounded hover:bg-[#E6DFD5] text-[#1C1A17] disabled:opacity-30 disabled:hover:bg-transparent transition-all" disabled>
+                    <span class="material-symbols-outlined">chevron_left</span>
+                </button>
+                <span class="text-xs font-bold text-[#1C1A17] tracking-wider min-w-[80px] text-center uppercase">
+                    Page <span id="page-num">0</span> / <span id="page-count">0</span>
+                </span>
+                <button id="next-page" class="p-1.5 rounded hover:bg-[#E6DFD5] text-[#1C1A17] disabled:opacity-30 disabled:hover:bg-transparent transition-all" disabled>
+                    <span class="material-symbols-outlined">chevron_right</span>
+                </button>
+            </div>
+            
+            <!-- Right group: Zoom and Fullscreen actions -->
+            <div class="flex items-center gap-4">
+                <div class="flex items-center gap-1 bg-[#F5EFEB] rounded-lg p-0.5 border border-[#E6DFD5]">
+                    <button id="zoom-out" class="p-1.5 rounded hover:bg-[#FAF8F5] text-[#1C1A17] transition-all" title="Zoom Out">
+                        <span class="material-symbols-outlined text-lg">zoom_out</span>
+                    </button>
+                    <span id="zoom-level" class="text-xs font-bold text-[#1C1A17] tracking-wider min-w-[50px] text-center uppercase">Auto</span>
+                    <button id="zoom-in" class="p-1.5 rounded hover:bg-[#FAF8F5] text-[#1C1A17] transition-all" title="Zoom In">
+                        <span class="material-symbols-outlined text-lg">zoom_in</span>
+                    </button>
+                    <button id="zoom-fit" class="p-1.5 rounded hover:bg-[#FAF8F5] text-[#1C1A17] transition-all" title="Fit to Screen">
+                        <span class="material-symbols-outlined text-lg">fit_screen</span>
+                    </button>
+                </div>
+
+                <button id="toggle-fullscreen" class="p-2 rounded bg-white border border-[#E6DFD5] hover:border-[#1C1A17] text-[#1C1A17] hover:bg-[#1C1A17] hover:text-[#FAF8F5] flex items-center justify-center transition-all duration-200 shadow-sm" title="Toggle Fullscreen PDF View">
+                    <span id="fullscreen-icon" class="material-symbols-outlined text-xl">fullscreen</span>
+                </button>
+            </div>
+        </div>
+
+        <div id="pdf-container" class="flex-1 overflow-auto p-8 flex justify-center bg-[#F5EFEB] relative">
+            <div id="pdf-empty-state" class="absolute inset-0 flex flex-col items-center justify-center text-[#7A7571]">
+                <span class="material-symbols-outlined text-6xl mb-4 opacity-70">picture_as_pdf</span>
+                <p class="text-lg font-serif font-bold text-[#1C1A17]">No document loaded</p>
+                <p class="text-sm mt-1.5 text-[#7A7571]">Upload a PDF exam guide or paper to start learning</p>
+            </div>
+            
+            <div id="pdf-loading-state" class="absolute inset-0 flex flex-col items-center justify-center bg-[#FAF8F5]/90 z-20 hidden">
+                <div class="loader mb-4"></div>
+                <p class="text-[#1C1A17] font-semibold tracking-wider text-sm uppercase">Rendering PDF...</p>
+            </div>
+
+            <div class="relative max-w-full">
+                 <canvas id="pdf-render" class="hidden"></canvas>
+            </div>
+        </div>
+    </main>
+
+    <!-- Right Sidebar -->
+    <aside id="right-sidebar" class="w-[30%] min-w-[320px] max-w-[460px] bg-[#FAF8F5] border-l border-[#E6DFD5] flex flex-col shadow-[-4px_0_12px_-6px_rgba(28,26,23,0.05)] z-10 transition-all duration-200">
+        <div class="h-14 px-5 border-b border-[#E6DFD5] flex items-center justify-between flex-shrink-0">
+            <div class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-[#1C1A17]">cognition</span>
+                <h2 class="font-bold text-base text-[#1C1A17]">EasyExamPrep Asst</h2>
+            </div>
+            <button id="clear-chat" class="p-1.5 text-[#7A7571] hover:text-[#1C1A17] rounded transition-colors" title="Clear Chat">
+                <span class="material-symbols-outlined text-xl">delete_sweep</span>
+            </button>
+        </div>
+
+        <div id="chat-history" class="flex-1 overflow-y-auto p-4 flex flex-col gap-4 bg-[#F5EFEB]/30">
+            <div class="flex items-start gap-3">
+                <div class="w-8 h-8 rounded-full bg-[#E6DFD5] flex items-center justify-center flex-shrink-0">
+                    <span class="material-symbols-outlined text-[#1C1A17] text-sm font-semibold">cognition</span>
+                </div>
+                <div class="bg-white border border-[#E6DFD5] rounded-2xl rounded-tl-sm p-4 shadow-sm max-w-[85%]">
+                    <p class="text-sm text-[#1C1A17] leading-relaxed">Hello! I'm your EasyExamPrep Asst. Upload a PDF document, and I'll read it. Then, you can ask me questions, request summaries, or ask for analysis based on the document's contents.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-4 border-t border-[#E6DFD5] bg-[#FAF8F5] flex-shrink-0">
+            <div id="chat-context-indicator" class="text-[11px] text-[#7A7571] mb-2.5 flex items-center gap-1.5 font-medium">
+                <span class="material-symbols-outlined text-sm">warning</span>
+                Document context not loaded. Please upload a PDF first.
+            </div>
+            <form id="chat-form" class="relative">
+                <textarea 
+                    id="chat-input" 
+                    rows="2" 
+                    placeholder="Ask a question about the document..." 
+                    class="w-full text-sm p-3.5 pr-12 border border-[#E6DFD5] rounded-xl focus:outline-none focus:ring-1 focus:ring-[#1C1A17] focus:border-[#1C1A17] resize-none bg-white text-[#1C1A17] placeholder-[#7A7571]/60"
+                    disabled
+                ></textarea>
+                <button type="submit" id="send-btn" class="absolute right-2 bottom-2 p-2 bg-[#1C1A17] text-[#FAF8F5] rounded-lg hover:bg-[#33302B] disabled:bg-[#E6DFD5] disabled:text-[#7A7571] disabled:cursor-not-allowed transition-colors flex items-center justify-center">
+                    <span class="material-symbols-outlined text-xl">send</span>
+                </button>
+            </form>
+        </div>
+    </aside>
+
+    <script>
+        // Set workerSrc for PDF.js
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        const state = {
+            pdfDoc: null,
+            pageNum: 1,
+            pageIsRendering: false,
+            pageNumIsPending: null,
+            scale: 'auto',
+            currentCalculatedScale: 1.0,
+            documentLoaded: false,
+            isExtracting: false,
+            isFullscreen: false,
+            chatHistory: []
+        };
+
+        const elements = {
+            canvas: document.querySelector('#pdf-render'),
+            ctx: document.querySelector('#pdf-render').getContext('2d'),
+            pdfContainer: document.getElementById('pdf-container'),
+            emptyState: document.getElementById('pdf-empty-state'),
+            loadingState: document.getElementById('pdf-loading-state'),
+            pageNumDisplay: document.querySelector('#page-num'),
+            pageCountDisplay: document.querySelector('#page-count'),
+            prevBtn: document.querySelector('#prev-page'),
+            nextBtn: document.querySelector('#next-page'),
+            deletePageBtn: document.querySelector('#delete-page'),
+            zoomInBtn: document.querySelector('#zoom-in'),
+            zoomOutBtn: document.querySelector('#zoom-out'),
+            zoomFitBtn: document.querySelector('#zoom-fit'),
+            zoomLevelDisplay: document.querySelector('#zoom-level'),
+            leftSidebar: document.getElementById('left-sidebar'),
+            rightSidebar: document.getElementById('right-sidebar'),
+            fullscreenBtn: document.getElementById('toggle-fullscreen'),
+            fullscreenIcon: document.getElementById('fullscreen-icon'),
+            dropZone: document.getElementById('drop-zone'),
+            fileInput: document.getElementById('file-upload'),
+            docInfo: document.getElementById('doc-info'),
+            docName: document.getElementById('doc-name'),
+            docPages: document.getElementById('doc-pages'),
+            deleteDocBtn: document.getElementById('delete-doc'),
+            extractionProgress: document.getElementById('extraction-progress'),
+            extractionStatusText: document.getElementById('extraction-status-text'),
+            chatHistory: document.getElementById('chat-history'),
+            chatForm: document.getElementById('chat-form'),
+            chatInput: document.getElementById('chat-input'),
+            sendBtn: document.getElementById('send-btn'),
+            clearChatBtn: document.getElementById('clear-chat'),
+            apiKeyInput: document.getElementById('api-key'),
+            contextIndicator: document.getElementById('chat-context-indicator')
+        };
+
+        function updateUIState() {
+            if (state.pdfDoc) {
+                elements.prevBtn.disabled = state.pageNum <= 1;
+                elements.nextBtn.disabled = state.pageNum >= state.pdfDoc.numPages;
+                elements.emptyState.classList.add('hidden');
+                elements.canvas.classList.remove('hidden');
+            } else {
+                elements.prevBtn.disabled = true;
+                elements.nextBtn.disabled = true;
+                elements.pageNumDisplay.textContent = '0';
+                elements.pageCountDisplay.textContent = '0';
+            }
+
+            elements.zoomLevelDisplay.textContent = state.scale === 'auto' ? 'Auto' : `${Math.round(state.scale * 100)}%`;
+
+            if (state.documentLoaded && !state.isExtracting) {
+                elements.chatInput.disabled = false;
+                elements.sendBtn.disabled = false;
+                elements.contextIndicator.classList.add('hidden');
+                elements.chatInput.placeholder = "Ask a question about the document...";
+            } else {
+                elements.chatInput.disabled = true;
+                elements.sendBtn.disabled = true;
+                if (!state.documentLoaded) elements.contextIndicator.classList.remove('hidden');
+            }
+        }
+
+        function toggleFullscreen() {
+            state.isFullscreen = !state.isFullscreen;
+            elements.leftSidebar.classList.toggle('hidden', state.isFullscreen);
+            elements.rightSidebar.classList.toggle('hidden', state.isFullscreen);
+            elements.fullscreenIcon.textContent = state.isFullscreen ? 'fullscreen_exit' : 'fullscreen';
+            if (state.pdfDoc) queueRenderPage(state.pageNum);
+        }
+
+        elements.fullscreenBtn.addEventListener('click', toggleFullscreen);
+
+        elements.deleteDocBtn.addEventListener('click', () => {
+            // Reset Application state
+            state.pdfDoc = null;
+            state.documentLoaded = false;
+            state.pageNum = 1;
+            state.chatHistory = [];
+            
+            // Clear file input
+            elements.fileInput.value = '';
+            
+            // Reset UI
+            elements.docInfo.classList.add('hidden');
+            elements.dropZone.classList.remove('hidden');
+            elements.canvas.classList.add('hidden');
+            elements.emptyState.classList.remove('hidden');
+            elements.extractionProgress.style.width = '0%';
+            elements.extractionStatusText.textContent = 'Not started';
+            
+            // Clear Chat
+            elements.chatHistory.innerHTML = `
+                <div class="flex items-start gap-3">
+                    <div class="w-8 h-8 rounded-full bg-[#E6DFD5] flex items-center justify-center flex-shrink-0">
+                        <span class="material-symbols-outlined text-[#1C1A17] text-sm font-semibold">cognition</span>
+                    </div>
+                    <div class="bg-white border border-[#E6DFD5] rounded-2xl rounded-tl-sm p-4 shadow-sm max-w-[85%]">
+                        <p class="text-sm text-[#1C1A17] leading-relaxed">Hello! I'm your EasyExamPrep Asst. Upload a PDF document, and I'll read it. Then, you can ask me questions, request summaries, or ask for analysis based on the document's contents.</p>
+                    </div>
+                </div>`;
+            
+            updateUIState();
+        });
+
+        const renderPage = num => {
+            if (!state.pdfDoc) return;
+            state.pageIsRendering = true;
+
+            state.pdfDoc.getPage(num).then(page => {
+                let activeScale = state.scale;
+                
+                // Calculate Fit-To-Screen Scale Automatically
+                if (activeScale === 'auto') {
+                    const padding = 64; 
+                    const containerWidth = elements.pdfContainer.clientWidth - padding;
+                    const containerHeight = elements.pdfContainer.clientHeight - padding;
+                    const baseViewport = page.getViewport({ scale: 1.0 });
+                    
+                    const scaleX = containerWidth / baseViewport.width;
+                    const scaleY = containerHeight / baseViewport.height;
+                    
+                    activeScale = Math.min(scaleX, scaleY);
+                    activeScale = Math.max(0.5, Math.min(3.0, activeScale)); // Clamp between 0.5 and 3.0
+                    state.currentCalculatedScale = activeScale;
+                }
+
+                const viewport = page.getViewport({ scale: activeScale });
+                
+                elements.canvas.height = viewport.height;
+                elements.canvas.width = viewport.width;
+
+                const renderCtx = {
+                    canvasContext: elements.ctx,
+                    viewport: viewport
+                };
+
+                page.render(renderCtx).promise.then(() => {
+                    state.pageIsRendering = false;
+                    if (state.pageNumIsPending !== null) {
+                        renderPage(state.pageNumIsPending);
+                        state.pageNumIsPending = null;
+                    }
+                });
+
+                elements.pageNumDisplay.textContent = num;
+                updateUIState();
+            });
+        };
+
+        const queueRenderPage = num => {
+            if (state.pageIsRendering) {
+                state.pageNumIsPending = num;
+            } else {
+                renderPage(num);
+            }
+        };
+
+        async function extractTextFromPDF(pdfDoc) {
+            state.isExtracting = true;
+            elements.docInfo.classList.remove('hidden');
+            updateUIState();
+            
+            const numPages = pdfDoc.numPages;
+            let fullText = "";
+
+            try {
+                for (let i = 1; i <= numPages; i++) {
+                    const page = await pdfDoc.getPage(i);
+                    const textContent = await page.getTextContent();
+                    fullText += textContent.items.map(item => item.str).join(' ') + "\n";
+                    elements.extractionProgress.style.width = `${(i / numPages) * 100}%`;
+                    elements.extractionStatusText.textContent = `Processing ${i}/${numPages}`;
+                }
+                state.documentLoaded = true;
+                elements.extractionStatusText.textContent = "Analyzed!";
+                state.chatHistory = [{ role: "user", parts: [{ text: `Document content:\n${fullText}` }] }];
+            } catch (error) {
+                console.error(error);
+                elements.extractionStatusText.textContent = "Error reading text";
+            } finally {
+                state.isExtracting = false;
+                updateUIState();
+            }
+        }
+
+        async function handleFile(file) {
+            if (file.type !== 'application/pdf') return;
+            elements.loadingState.classList.remove('hidden');
+            elements.docName.textContent = file.name;
+            elements.dropZone.classList.add('hidden');
+            
+            const reader = new FileReader();
+            reader.onload = async function() {
+                try {
+                    const pdf = await pdfjsLib.getDocument(new Uint8Array(this.result)).promise;
+                    state.pdfDoc = pdf;
+                    elements.pageCountDisplay.textContent = pdf.numPages;
+                    elements.docPages.textContent = `${pdf.numPages} pages`;
+                    state.pageNum = 1;
+                    renderPage(state.pageNum);
+                    extractTextFromPDF(pdf);
+                } catch(e) {
+                    console.error("Error parsing PDF", e);
+                } finally {
+                    elements.loadingState.classList.add('hidden');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        elements.fileInput.addEventListener('change', (e) => { if(e.target.files.length) handleFile(e.target.files[0]); });
+        elements.dropZone.addEventListener('click', () => elements.fileInput.click());
+
+        // PDF Navigation and Zoom Controls
+        elements.prevBtn.addEventListener('click', () => { if (state.pageNum > 1) { state.pageNum--; queueRenderPage(state.pageNum); } });
+        elements.nextBtn.addEventListener('click', () => { if (state.pageNum < state.pdfDoc.numPages) { state.pageNum++; queueRenderPage(state.pageNum); } });
+        
+        elements.zoomInBtn.addEventListener('click', () => {
+            let s = state.scale === 'auto' ? state.currentCalculatedScale : state.scale;
+            state.scale = Math.min(3.0, s + 0.2);
+            queueRenderPage(state.pageNum);
+        });
+        
+        elements.zoomOutBtn.addEventListener('click', () => {
+            let s = state.scale === 'auto' ? state.currentCalculatedScale : state.scale;
+            state.scale = Math.max(0.5, s - 0.2);
+            queueRenderPage(state.pageNum);
+        });
+        
+        elements.zoomFitBtn.addEventListener('click', () => {
+            state.scale = 'auto';
+            queueRenderPage(state.pageNum);
+        });
+
+        // Recalculate auto-scale on resize
+        window.addEventListener('resize', () => {
+            if (state.pdfDoc && state.scale === 'auto') {
+                queueRenderPage(state.pageNum);
+            }
+        });
+
+        function appendMessage(role, content) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `flex items-start gap-3 ${role === 'user' ? 'flex-row-reverse' : ''}`;
+            
+            let iconHtml = '';
+            let contentHtml = '';
+            
+            if (role === 'user') {
+                iconHtml = `
+                <div class="w-8 h-8 rounded-full bg-[#1C1A17] flex items-center justify-center flex-shrink-0">
+                    <span class="material-symbols-outlined text-[#FAF8F5] text-sm">person</span>
+                </div>`;
+                contentHtml = `
+                <div class="bg-[#1C1A17] text-[#FAF8F5] border border-[#1C1A17] rounded-2xl rounded-tr-sm p-4 shadow-sm max-w-[85%]">
+                    <p class="text-sm whitespace-pre-wrap">${content}</p>
+                </div>`;
+            } else if (role === 'system') {
+                iconHtml = `
+                <div class="w-8 h-8 rounded-full bg-[#FAF8F5] border border-[#E6DFD5] flex items-center justify-center flex-shrink-0">
+                    <span class="material-symbols-outlined text-[#1C1A17] text-sm">info</span>
+                </div>`;
+                contentHtml = `
+                <div class="bg-white border border-[#E6DFD5] rounded-2xl rounded-tl-sm p-4 shadow-sm max-w-[85%]">
+                    <p class="text-sm text-red-600 font-medium">${content}</p>
+                </div>`;
+            } else {
+                iconHtml = `
+                <div class="w-8 h-8 rounded-full bg-[#E6DFD5] flex items-center justify-center flex-shrink-0">
+                    <span class="material-symbols-outlined text-[#1C1A17] text-sm font-semibold">cognition</span>
+                </div>`;
+                const contentId = 'ai-content-' + Date.now();
+                contentHtml = `
+                <div class="flex flex-col gap-2 max-w-[85%]">
+                    <div id="${contentId}" class="bg-white border border-[#E6DFD5] rounded-2xl rounded-tl-sm p-4 shadow-sm">
+                        <div class="markdown-body text-sm">${marked.parse(content)}</div>
+                    </div>
+                    <button onclick="downloadAsPDF('${contentId}')" class="self-start flex items-center gap-1.5 text-xs font-medium text-[#7A7571] hover:text-[#1C1A17] transition-colors px-2 py-1 bg-white border border-[#E6DFD5] rounded-md shadow-sm">
+                        <span class="material-symbols-outlined text-[14px]">download</span>
+                        Download PDF
+                    </button>
+                </div>`;
+            }
+            
+            msgDiv.innerHTML = iconHtml + contentHtml;
+            elements.chatHistory.appendChild(msgDiv);
+            elements.chatHistory.scrollTop = elements.chatHistory.scrollHeight;
+        }
+
+        // Chat Submission
+        elements.chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const message = elements.chatInput.value.trim();
+            if (!message) return;
+            
+            const apiKey = elements.apiKeyInput.value.trim();
+            if (!apiKey) {
+                appendMessage('system', 'Please enter your Gemini API Key in the bottom left sidebar to use the AI assistant.');
+                return;
+            }
+
+            elements.chatInput.value = '';
+            elements.chatInput.disabled = true;
+            elements.sendBtn.disabled = true;
+            
+            // Append User Message
+            appendMessage('user', message);
+            
+            // Add to conversation history
+            state.chatHistory.push({ role: "user", parts: [{ text: message }] });
+
+            // Add loading indicator
+            const loadingId = 'loading-' + Date.now();
+            const loadingDiv = document.createElement('div');
+            loadingDiv.id = loadingId;
+            loadingDiv.className = 'flex items-start gap-3';
+            loadingDiv.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-[#E6DFD5] flex items-center justify-center flex-shrink-0">
+                    <span class="material-symbols-outlined text-[#1C1A17] text-sm font-semibold">cognition</span>
+                </div>
+                <div class="bg-white border border-[#E6DFD5] rounded-2xl rounded-tl-sm p-4 shadow-sm flex items-center gap-2">
+                    <div class="loader" style="width: 16px; height: 16px; border-width: 2px;"></div>
+                    <span class="text-xs text-[#7A7571] font-medium">Thinking...</span>
+                </div>`;
+            elements.chatHistory.appendChild(loadingDiv);
+            elements.chatHistory.scrollTop = elements.chatHistory.scrollHeight;
+
+            try {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                const payload = {
+                    contents: state.chatHistory,
+                    systemInstruction: {
+                        parts: [{ text: "You are EasyExamPrep Asst, an AI study assistant. Use the provided document context to answer questions. Always start your response with a '> ### 📝 STUDY RECAP' blockquote containing '* **Topic:** [Topic]' and '* **Question Summary:** [Summary]' before answering. If the answer is not in the text, say so politely." }]
+                    }
+                };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                document.getElementById(loadingId).remove();
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error?.message || 'API Request Failed');
+                }
+
+                const result = await response.json();
+                const aiText = result.candidates[0].content.parts[0].text;
+                
+                // Append AI response to history state
+                state.chatHistory.push({ role: "model", parts: [{ text: aiText }] });
+                
+                // Display AI response
+                appendMessage('ai', aiText);
+
+            } catch (error) {
+                if(document.getElementById(loadingId)) document.getElementById(loadingId).remove();
+                appendMessage('system', `Error: ${error.message}. Please check your API key and try again.`);
+                // Remove the failed user message from history so the user can try again
+                state.chatHistory.pop();
+            } finally {
+                elements.chatInput.disabled = false;
+                elements.sendBtn.disabled = false;
+                elements.chatInput.focus();
+            }
+        });
+
+        // Clear Chat
+        elements.clearChatBtn.addEventListener('click', () => {
+            if (state.chatHistory.length > 1) state.chatHistory = [state.chatHistory[0]];
+            elements.chatHistory.innerHTML = `
+                <div class="flex items-start gap-3">
+                    <div class="w-8 h-8 rounded-full bg-[#FAF8F5] border border-[#E6DFD5] flex items-center justify-center flex-shrink-0">
+                        <span class="material-symbols-outlined text-[#1C1A17] text-sm">info</span>
+                    </div>
+                    <div class="bg-white border border-[#E6DFD5] rounded-2xl rounded-tl-sm p-4 shadow-sm max-w-[85%]">
+                        <p class="text-sm text-[#1C1A17] leading-relaxed">Chat history cleared. I still remember the document context.</p>
+                    </div>
+                </div>`;
+        });
+
+        function downloadAsPDF(elementId) {
+            const element = document.getElementById(elementId);
+            const opt = {
+                margin:       0.5,
+                filename:     'easyexamprep-answer.pdf',
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2 },
+                jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
+            };
+
+            // New Promise-based usage:
+            html2pdf().set(opt).from(element).save();
+        }
+
+        updateUIState();
+    </script>
+</body>
+</html>
+
